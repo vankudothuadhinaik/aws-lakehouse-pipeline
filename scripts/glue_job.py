@@ -71,7 +71,11 @@ def main() -> None:
             F.col("customer_id").isNull() | (F.length(F.trim("customer_id")) == 0),
             F.lit("missing_customer_id"),
         )
-        .when(F.col("_event_timestamp").isNull(), F.lit("invalid_event_timestamp"))
+        .when(
+            F.col("_event_timestamp").isNull()
+            | ~F.col("event_ts").rlike(r".*(Z|[+-]\d{2}:\d{2})$"),
+            F.lit("invalid_event_timestamp"),
+        )
         .when(
             F.col("event_version").isNull() | (F.col("event_version") < 1),
             F.lit("invalid_event_version"),
