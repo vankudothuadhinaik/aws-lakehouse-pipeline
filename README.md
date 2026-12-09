@@ -20,11 +20,11 @@ The job performs a **full rebuild** from the raw prefix and atomically overwrite
 
 ## Data contract and failure handling
 
-- Required fields: `event_id`, `order_id`, `event_version`, `event_type`, `event_ts`, `customer_id`, `amount`, and `schema_version`.
+- Required fields: `event_id`, `order_id`, `event_version`, `event_type`, `event_ts`, `customer_id`, `amount`, and `schema_version`. Versions must be JSON integers; amounts must be non-negative and fit `DECIMAL(18,2)` without rounding.
 - Supported event types: `created`, `updated`, and `cancelled`.
 - Schema versions 1 and 2 are accepted; version 2 adds optional `region`.
-- Invalid JSON, missing identifiers, invalid timestamps or versions, unsupported schema versions, unknown event types, and negative or invalid amounts are quarantined with a reason.
-- Repeated `event_id` values with identical payloads are deduplicated. Reusing an ID with different payloads quarantines all conflicting rows.
+- Timestamps must include an explicit timezone (`Z` or a numeric UTC offset). Invalid JSON, missing identifiers, invalid timestamps or non-integer versions, unsupported schema versions, unknown event types, and amounts outside `DECIMAL(18,2)` are quarantined with a reason. The Glue job checks the original timestamp and amount text before writing values, so timezone-free timestamps and excess amount precision are not silently accepted or rounded.
+- Repeated `event_id` values with identical payloads are deduplicated. Reusing an ID with different payloads quarantines every row with that ID, including an otherwise valid row paired with an invalid payload; malformed rows retain their specific validation reason.
 - All sample input is synthetic. Do not upload customer or payment data to this demo.
 
 ## Run the local data preparation
@@ -37,6 +37,25 @@ python scripts/validate_events.py data/generated/events.jsonl
 ```
 
 The checked-in `data/events.jsonl` is a small demonstration fixture. It contains duplicate events and deliberately invalid rows so the quarantine behavior is visible.
+
+### Local proof
+
+These are the actual outputs from the commands above with the default count and seed. The generator adds two exact repeats and one late-arriving event, so `--count 1000` produces 1003 input rows:
+
+```text
+Wrote 1003 events to data/generated/events.jsonl (seed=42).
+Validated 1003 records: 1003 valid, 0 invalid.
+```
+
+This confirms deterministic event generation and local shape validation. It does not run Spark, create Iceberg tables, or validate an AWS deployment.
+
+The checked-in fixture intentionally includes two invalid rows. Running the same validator against it reports them and exits with status 1, which is expected for this quarantine demonstration:
+
+```text
+line 7: amount must fit DECIMAL(18,2) and be non-negative
+line 8: event_ts must be an ISO-8601 timestamp
+Validated 8 records: 6 valid, 2 invalid.
+```
 
 ## Deploy the AWS demo
 
@@ -60,17 +79,24 @@ $jobName = terraform -chdir=infra output -raw glue_job_name
 $env:AWS_DEFAULT_REGION = terraform -chdir=infra output -raw aws_region
 aws s3 cp data/events.jsonl "s3://$rawBucket/raw/events/events.jsonl"
 $runId = aws glue start-job-run --job-name $jobName --query JobRunId --output text
-aws glue get-job-run --job-name $jobName --run-id $runId
+do {
+    Start-Sleep -Seconds 10
+    $state = aws glue get-job-run --job-name $jobName --run-id $runId --query JobRun.JobRunState --output text
+    Write-Host "Glue job state: $state"
+} while ($state -in @("STARTING", "WAITING", "RUNNING", "STOPPING"))
+if ($state -ne "SUCCEEDED") {
+    throw "Glue job ended in state $state. Check the AWS Glue run details and CloudWatch logs."
+}
 ```
 
-Wait for the job state to become `SUCCEEDED`. To register the quarantine JSON for querying, run the optional crawler:
+After the polling loop confirms `SUCCEEDED`, register the quarantine JSON for querying with the optional crawler:
 
 ```powershell
 $quarantineCrawler = terraform -chdir=infra output -raw quarantine_crawler_name
 aws glue start-crawler --name $quarantineCrawler
 ```
 
-The Iceberg tables are registered by the job itself. The quarantine crawler is optional and registers the JSON quarantine output. Use the Terraform outputs to select the Glue database and Athena workgroup. Run `infra/queries/orders_by_day.sql` in Athena after the job finishes. If you changed `project_name`, update the database identifier in the sample SQL to the `glue_database` output.
+The Iceberg tables are registered by the job itself. The quarantine crawler is optional and registers the JSON quarantine output. Use the Terraform outputs to select the Glue database and Athena workgroup. Run `infra/queries/orders_by_day.sql` in Athena after the job finishes. It excludes orders whose latest event is `cancelled` and groups active orders by the date of their latest event, not by original order creation date. If you changed `project_name`, update the database identifier in the sample SQL to the `glue_database` output.
 
 ## Tear down
 
