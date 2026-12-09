@@ -95,7 +95,9 @@ def main() -> None:
     classified = parsed.withColumn("quarantine_reason", reason)
 
     event_id_hashes = (
-        classified.where(F.col("quarantine_reason").isNull())
+        classified.where(
+            F.col("event_id").isNotNull() & (F.length(F.trim("event_id")) > 0)
+        )
         .groupBy("event_id")
         .agg(F.countDistinct("_event_hash").alias("payload_variants"))
     )
@@ -103,7 +105,10 @@ def main() -> None:
         classified.join(event_id_hashes, "event_id", "left")
         .withColumn(
             "quarantine_reason",
-            F.when(F.col("payload_variants") > 1, F.lit("conflicting_event_id"))
+            F.when(
+                F.col("payload_variants") > 1,
+                F.coalesce(F.col("quarantine_reason"), F.lit("conflicting_event_id")),
+            )
             .otherwise(F.col("quarantine_reason")),
         )
     )

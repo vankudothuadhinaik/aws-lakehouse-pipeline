@@ -24,7 +24,7 @@ The job performs a **full rebuild** from the raw prefix and atomically overwrite
 - Supported event types: `created`, `updated`, and `cancelled`.
 - Schema versions 1 and 2 are accepted; version 2 adds optional `region`.
 - Invalid JSON, missing identifiers, invalid timestamps or non-integer versions, unsupported schema versions, unknown event types, and amounts outside `DECIMAL(18,2)` are quarantined with a reason. The Glue job checks the original amount text before writing the decimal value, so excess precision is not silently rounded.
-- Repeated `event_id` values with identical payloads are deduplicated. Reusing an ID with different payloads quarantines all conflicting rows.
+- Repeated `event_id` values with identical payloads are deduplicated. Reusing an ID with different payloads quarantines every row with that ID, including an otherwise valid row paired with an invalid payload; malformed rows retain their specific validation reason.
 - All sample input is synthetic. Do not upload customer or payment data to this demo.
 
 ## Run the local data preparation
