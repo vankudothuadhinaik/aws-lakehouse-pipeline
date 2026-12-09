@@ -38,6 +38,17 @@ python scripts/validate_events.py data/generated/events.jsonl
 
 The checked-in `data/events.jsonl` is a small demonstration fixture. It contains duplicate events and deliberately invalid rows so the quarantine behavior is visible.
 
+### Local proof
+
+These are the actual outputs from the commands above with the default count and seed. The generator adds two exact repeats and one late-arriving event, so `--count 1000` produces 1003 input rows:
+
+```text
+Wrote 1003 events to data/generated/events.jsonl (seed=42).
+Validated 1003 records: 1003 valid, 0 invalid.
+```
+
+This confirms deterministic event generation and local shape validation. It does not run Spark, create Iceberg tables, or validate an AWS deployment.
+
 ## Deploy the AWS demo
 
 **Requirements:** AWS CLI v2, Terraform 1.6+, and credentials for an AWS account allowed to create S3, IAM, Glue, Iceberg Catalog tables, and Athena resources. Choose an AWS account and region you control. The job uses Glue 6.0 (Spark 4.1 / Python 3.13) and Iceberg format v2.
