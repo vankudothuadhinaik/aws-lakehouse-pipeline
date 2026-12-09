@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="330" viewBox="0 0 1120 330" role="img" aria-labelledby="title desc">
+  <title id="title">AWS lakehouse pipeline architecture</title>
+  <desc id="desc">Synthetic JSON Lines events are uploaded to an encrypted raw S3 bucket. AWS Glue validates and transforms them into Apache Iceberg tables and a quarantine output. The Glue Catalog registers the Iceberg tables for Athena queries; a crawler registers the quarantine data.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#52719b"/></marker>
+    <style>
+      .bg{fill:#f5f8fc}.box{fill:#fff;stroke:#9bb3d1;stroke-width:2;rx:16}.title{font:700 17px 'Segoe UI',sans-serif;fill:#17365d}.sub{font:14px 'Segoe UI',sans-serif;fill:#49627f}.label{font:600 14px 'Segoe UI',sans-serif;fill:#365574}.arrow{stroke:#52719b;stroke-width:2.5;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="330" rx="22"/>
+  <text x="40" y="42" class="title">Replayable batch lakehouse · synthetic data only</text>
+  <rect x="36" y="105" width="180" height="116" class="box"/>
+  <text x="126" y="145" text-anchor="middle" class="title">JSONL source</text>
+  <text x="126" y="172" text-anchor="middle" class="sub">versioned order events</text>
+  <text x="126" y="195" text-anchor="middle" class="sub">duplicates · late data</text>
+  <rect x="278" y="105" width="184" height="116" class="box"/>
+  <text x="370" y="145" text-anchor="middle" class="title">S3 raw zone</text>
+  <text x="370" y="172" text-anchor="middle" class="sub">encrypted input prefix</text>
+  <text x="370" y="195" text-anchor="middle" class="sub">source JSONL files</text>
+  <rect x="524" y="91" width="220" height="144" class="box"/>
+  <text x="634" y="133" text-anchor="middle" class="title">AWS Glue / Spark</text>
+  <text x="634" y="160" text-anchor="middle" class="sub">validate · deduplicate</text>
+  <text x="634" y="183" text-anchor="middle" class="sub">rebuild latest order state</text>
+  <text x="634" y="206" text-anchor="middle" class="sub">write quality counts</text>
+  <rect x="806" y="60" width="270" height="92" class="box"/>
+  <text x="941" y="98" text-anchor="middle" class="title">S3 curated · Iceberg v2</text>
+  <text x="941" y="124" text-anchor="middle" class="sub">event history + current orders</text>
+  <rect x="806" y="184" width="270" height="70" class="box"/>
+  <text x="941" y="216" text-anchor="middle" class="title">S3 quarantine</text>
+  <text x="941" y="239" text-anchor="middle" class="sub">invalid + conflicting events</text>
+  <path d="M216 163 H268" class="arrow"/><path d="M462 163 H514" class="arrow"/>
+  <path d="M744 132 H796" class="arrow"/><path d="M744 194 H796" class="arrow"/>
+  <rect x="524" y="269" width="220" height="44" class="box"/>
+  <text x="634" y="297" text-anchor="middle" class="label">Glue Catalog → Athena</text>
+  <path d="M941 254 V286 H754" class="arrow"/><path d="M941 152 V279 H754" class="arrow"/>
+</svg>

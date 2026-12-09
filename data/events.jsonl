@@ -1,0 +1,8 @@
+{"event_id":"evt-001","order_id":"ord-1001","event_version":1,"event_type":"created","event_ts":"2026-11-01T10:00:00Z","customer_id":"cust-01","amount":49.95,"schema_version":1}
+{"event_id":"evt-002","order_id":"ord-1001","event_version":2,"event_type":"updated","event_ts":"2026-11-01T10:05:00Z","customer_id":"cust-01","amount":59.95,"schema_version":2,"region":"south"}
+{"event_id":"evt-003","order_id":"ord-1002","event_version":1,"event_type":"created","event_ts":"2026-11-01T10:08:00Z","customer_id":"cust-02","amount":19.5,"schema_version":1}
+{"event_id":"evt-002","order_id":"ord-1001","event_version":2,"event_type":"updated","event_ts":"2026-11-01T10:05:00Z","customer_id":"cust-01","amount":59.95,"schema_version":2,"region":"south"}
+{"event_id":"evt-004","order_id":"ord-1001","event_version":3,"event_type":"updated","event_ts":"2026-11-01T10:12:00Z","customer_id":"cust-01","amount":62.5,"schema_version":2,"region":"south"}
+{"event_id":"evt-005","order_id":"ord-1003","event_version":1,"event_type":"created","event_ts":"2026-11-01T10:15:00Z","customer_id":"cust-03","amount":0,"schema_version":1}
+{"event_id":"evt-006","order_id":"ord-1004","event_version":1,"event_type":"created","event_ts":"2026-11-01T10:16:00Z","customer_id":"cust-04","amount":-2,"schema_version":1}
+{"event_id":"evt-007","order_id":"ord-1005","event_version":1,"event_type":"created","event_ts":"not-a-timestamp","customer_id":"cust-05","amount":8.25,"schema_version":1}

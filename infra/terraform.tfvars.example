@@ -1,0 +1,3 @@
+aws_region  = "ap-south-1"
+project_name = "adhi-lakehouse"
+glue_version = "6.0"

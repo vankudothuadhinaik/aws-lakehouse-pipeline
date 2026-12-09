@@ -1,0 +1,121 @@
+# AWS Lakehouse Pipeline
+
+A reproducible cloud data engineering project: validate versioned order events, quarantine bad records, rebuild Apache Iceberg tables with AWS Glue, and query them through Athena.
+
+![Raw events flow through AWS Glue into curated Iceberg tables, quarantine, the Glue Catalog, and Athena](docs/architecture.svg)
+
+## Why this project
+
+The portfolio already demonstrates APIs, PostgreSQL services, queue workers, and batch ETL. This project adds an AWS-native data path: S3 storage zones, a Spark-based Glue job, a Glue Data Catalog, Athena, and Terraform-managed infrastructure.
+
+## Data flow
+
+1. The generator creates deterministic JSONL events with schema versions, duplicate IDs, and a late event.
+2. S3 stores the source JSONL files in a separate raw prefix.
+3. AWS Glue validates records, sends invalid or conflicting IDs to a quarantine prefix, removes exact duplicates, and writes Iceberg v2 event-history and current-order tables plus a quality report.
+4. Iceberg commits register table metadata directly in the Glue Data Catalog. A crawler can register the JSON quarantine output.
+5. Athena queries the Iceberg tables using the sample SQL in `infra/queries/`.
+
+The job performs a **full rebuild** from the raw prefix and atomically overwrites its Iceberg table snapshots. This keeps retries and replays deterministic for unchanged raw input. It is not an incremental CDC processor, and it does not claim exactly-once ingestion. The highest `event_version` wins for each order, so a late lower-version event cannot replace a newer order state.
+
+## Data contract and failure handling
+
+- Required fields: `event_id`, `order_id`, `event_version`, `event_type`, `event_ts`, `customer_id`, `amount`, and `schema_version`.
+- Supported event types: `created`, `updated`, and `cancelled`.
+- Schema versions 1 and 2 are accepted; version 2 adds optional `region`.
+- Invalid JSON, missing identifiers, invalid timestamps or versions, unsupported schema versions, unknown event types, and negative or invalid amounts are quarantined with a reason.
+- Repeated `event_id` values with identical payloads are deduplicated. Reusing an ID with different payloads quarantines all conflicting rows.
+- All sample input is synthetic. Do not upload customer or payment data to this demo.
+
+## Run the local data preparation
+
+**Requirements:** Python 3.11 or newer. The generator and preflight validator use only the Python standard library.
+
+```powershell
+python scripts/generate_events.py --count 1000 --seed 42
+python scripts/validate_events.py data/generated/events.jsonl
+```
+
+The checked-in `data/events.jsonl` is a small demonstration fixture. It contains duplicate events and deliberately invalid rows so the quarantine behavior is visible.
+
+## Deploy the AWS demo
+
+**Requirements:** AWS CLI v2, Terraform 1.6+, and credentials for an AWS account allowed to create S3, IAM, Glue, Iceberg Catalog tables, and Athena resources. Choose an AWS account and region you control. The job uses Glue 6.0 (Spark 4.1 / Python 3.13) and Iceberg format v2.
+
+AWS charges depend on stored data, Glue job runtime, and Athena query usage; stored S3 objects can continue to incur costs after jobs stop. The project does not deploy automatically and no AWS account was used to validate a deployment. Review current service pricing and every planned resource in your own account before applying Terraform.
+
+```powershell
+Copy-Item infra/terraform.tfvars.example infra/terraform.tfvars
+terraform -chdir=infra init
+terraform -chdir=infra validate
+terraform -chdir=infra plan
+terraform -chdir=infra apply
+```
+
+Upload the fixture to the raw prefix and start the job:
+
+```powershell
+$rawBucket = terraform -chdir=infra output -raw raw_bucket
+$jobName = terraform -chdir=infra output -raw glue_job_name
+$env:AWS_DEFAULT_REGION = terraform -chdir=infra output -raw aws_region
+aws s3 cp data/events.jsonl "s3://$rawBucket/raw/events/events.jsonl"
+$runId = aws glue start-job-run --job-name $jobName --query JobRunId --output text
+aws glue get-job-run --job-name $jobName --run-id $runId
+```
+
+Wait for the job state to become `SUCCEEDED`. To register the quarantine JSON for querying, run the optional crawler:
+
+```powershell
+$quarantineCrawler = terraform -chdir=infra output -raw quarantine_crawler_name
+aws glue start-crawler --name $quarantineCrawler
+```
+
+The Iceberg tables are registered by the job itself. The quarantine crawler is optional and registers the JSON quarantine output. Use the Terraform outputs to select the Glue database and Athena workgroup. Run `infra/queries/orders_by_day.sql` in Athena after the job finishes. If you changed `project_name`, update the database identifier in the sample SQL to the `glue_database` output.
+
+## Tear down
+
+S3 objects are not deleted automatically by Terraform. Empty only the four buckets printed by this project’s Terraform outputs, then destroy its resources:
+
+```powershell
+$rawBucket = terraform -chdir=infra output -raw raw_bucket
+$curatedBucket = terraform -chdir=infra output -raw curated_bucket
+$quarantineBucket = terraform -chdir=infra output -raw quarantine_bucket
+$queryBucket = terraform -chdir=infra output -raw query_results_bucket
+$env:AWS_DEFAULT_REGION = terraform -chdir=infra output -raw aws_region
+foreach ($bucket in @($rawBucket, $curatedBucket, $quarantineBucket, $queryBucket)) {
+    aws s3 rm "s3://$bucket" --recursive
+}
+terraform -chdir=infra destroy
+```
+
+Review each bucket name before the removal loop. Do not point it at buckets containing data you need to keep.
+
+## Repository layout
+
+```text
+data/                 Synthetic JSONL fixture
+docs/                 Architecture diagram
+infra/                S3, IAM, Glue, Catalog, crawler, and Athena resources
+scripts/generate_events.py
+scripts/validate_events.py
+scripts/glue_job.py   AWS Glue Spark transformation
+```
+
+## Limitations
+
+- The Glue job reads the full raw prefix on each run. Large datasets need an incremental design with partition-aware processing and transactional table formats.
+- The `current_orders` output is a full snapshot and is not partitioned; the event history is partitioned by event date.
+- The tables use Iceberg format version 2 for compatibility with Athena's Iceberg support. This is a full-rebuild demonstration, not an incremental merge pipeline.
+- This project has not been deployed to AWS. Resource policies and runtime behavior must be reviewed in a personal sandbox before relying on them.
+- It is a learning and portfolio project, not a payment processor or production data platform.
+
+## References
+
+- [AWS Glue](https://docs.aws.amazon.com/glue/latest/dg/what-is-glue.html)
+- [AWS Glue ETL jobs](https://docs.aws.amazon.com/glue/latest/dg/add-job.html)
+- [Using Iceberg with AWS Glue](https://docs.aws.amazon.com/glue/latest/dg/aws-glue-programming-etl-format-iceberg.html)
+- [Athena querying data in S3](https://docs.aws.amazon.com/athena/latest/ug/what-is.html)
+
+## License
+
+MIT. See [LICENSE](LICENSE).
