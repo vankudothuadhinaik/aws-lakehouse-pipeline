@@ -28,8 +28,9 @@ def validate_record(value: Any) -> str | None:
     missing = REQUIRED - value.keys()
     if missing:
         return "missing required fields: " + ", ".join(sorted(missing))
-    if any(not isinstance(value[field], str) or not value[field].strip() for field in ("event_id", "order_id", "customer_id")):
-        return "event_id, order_id, and customer_id must be non-empty strings"
+    for field in ("event_id", "order_id", "customer_id"):
+        if not isinstance(value[field], str) or not value[field].strip():
+            return f"{field} must be a non-empty string"
     if not isinstance(value["event_type"], str) or value["event_type"] not in EVENT_TYPES:
         return "event_type must be created, updated, or cancelled"
     try:

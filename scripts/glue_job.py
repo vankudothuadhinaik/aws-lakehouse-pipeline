@@ -52,25 +52,44 @@ def main() -> None:
     parsed = (
         raw.withColumn("_event_timestamp", F.try_to_timestamp("event_ts"))
         .withColumn("_amount", F.col("amount").cast(DecimalType(18, 2)))
-        .withColumn("_event_hash", F.sha2(F.to_json(F.struct(*[F.col(name) for name in schema.fieldNames()])), 256))
+        .withColumn(
+            "_event_hash",
+            F.sha2(F.to_json(F.struct(*[F.col(name) for name in schema.fieldNames()])), 256),
+        )
     )
 
     reason = (
         F.when(F.col("_corrupt_record").isNotNull(), F.lit("invalid_json"))
-        .when(F.col("event_id").isNull() | (F.length(F.trim("event_id")) == 0), F.lit("missing_event_id"))
-        .when(F.col("order_id").isNull() | (F.length(F.trim("order_id")) == 0), F.lit("missing_order_id"))
-        .when(F.col("customer_id").isNull() | (F.length(F.trim("customer_id")) == 0), F.lit("missing_customer_id"))
-        .when(F.col("_event_timestamp").isNull(), F.lit("invalid_event_timestamp"))
-        .when(F.col("event_version").isNull() | (F.col("event_version") < 1), F.lit("invalid_event_version"))
         .when(
-            F.col("event_type").isNull() | ~F.col("event_type").isin("created", "updated", "cancelled"),
+            F.col("event_id").isNull() | (F.length(F.trim("event_id")) == 0),
+            F.lit("missing_event_id"),
+        )
+        .when(
+            F.col("order_id").isNull() | (F.length(F.trim("order_id")) == 0),
+            F.lit("missing_order_id"),
+        )
+        .when(
+            F.col("customer_id").isNull() | (F.length(F.trim("customer_id")) == 0),
+            F.lit("missing_customer_id"),
+        )
+        .when(F.col("_event_timestamp").isNull(), F.lit("invalid_event_timestamp"))
+        .when(
+            F.col("event_version").isNull() | (F.col("event_version") < 1),
+            F.lit("invalid_event_version"),
+        )
+        .when(
+            F.col("event_type").isNull()
+            | ~F.col("event_type").isin("created", "updated", "cancelled"),
             F.lit("invalid_event_type"),
         )
         .when(
             F.col("schema_version").isNull() | ~F.col("schema_version").isin(1, 2),
             F.lit("unsupported_schema_version"),
         )
-        .when(F.col("_amount").isNull() | (F.col("_amount") < 0), F.lit("invalid_amount"))
+        .when(
+            F.col("_amount").isNull() | (F.col("_amount") < 0),
+            F.lit("invalid_amount"),
+        )
     )
     classified = parsed.withColumn("quarantine_reason", reason)
 
@@ -145,10 +164,23 @@ def main() -> None:
         USING iceberg TBLPROPERTIES ('format-version' = '2')
         AS SELECT * FROM pipeline_quality_report WHERE 1 = 0"""
     )
-    spark.sql(f"INSERT OVERWRITE TABLE glue_catalog.{database}.order_events SELECT * FROM pipeline_order_events")
-    spark.sql(f"INSERT OVERWRITE TABLE glue_catalog.{database}.current_orders SELECT * FROM pipeline_current_orders")
-    spark.sql(f"INSERT OVERWRITE TABLE glue_catalog.{database}.quality_report SELECT * FROM pipeline_quality_report")
-    invalid.write.mode("overwrite").partitionBy("quarantine_reason").json(args["QUARANTINE_S3_URI"])
+    spark.sql(
+        f"""INSERT OVERWRITE TABLE glue_catalog.{database}.order_events
+        SELECT * FROM pipeline_order_events"""
+    )
+    spark.sql(
+        f"""INSERT OVERWRITE TABLE glue_catalog.{database}.current_orders
+        SELECT * FROM pipeline_current_orders"""
+    )
+    spark.sql(
+        f"""INSERT OVERWRITE TABLE glue_catalog.{database}.quality_report
+        SELECT * FROM pipeline_quality_report"""
+    )
+    (
+        invalid.write.mode("overwrite")
+        .partitionBy("quarantine_reason")
+        .json(args["QUARANTINE_S3_URI"])
+    )
     print(
         "Lakehouse rebuild complete: "
         f"input={total_count}, valid_unique={unique_count}, "
