@@ -96,7 +96,7 @@ $quarantineCrawler = terraform -chdir=infra output -raw quarantine_crawler_name
 aws glue start-crawler --name $quarantineCrawler
 ```
 
-The Iceberg tables are registered by the job itself. The quarantine crawler is optional and registers the JSON quarantine output. Use the Terraform outputs to select the Glue database and Athena workgroup. Run `infra/queries/orders_by_day.sql` in Athena after the job finishes. If you changed `project_name`, update the database identifier in the sample SQL to the `glue_database` output.
+The Iceberg tables are registered by the job itself. The quarantine crawler is optional and registers the JSON quarantine output. Use the Terraform outputs to select the Glue database and Athena workgroup. Run `infra/queries/orders_by_day.sql` in Athena after the job finishes. It excludes orders whose latest event is `cancelled` and groups active orders by the date of their latest event, not by original order creation date. If you changed `project_name`, update the database identifier in the sample SQL to the `glue_database` output.
 
 ## Tear down
 
