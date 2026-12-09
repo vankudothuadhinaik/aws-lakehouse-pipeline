@@ -54,7 +54,12 @@ def build_events(count: int, seed: int) -> list[dict[str, object]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--count", type=int, default=1000, help="Base event count before repeat/late-arrival examples (1–1,000,000).")
+    parser.add_argument(
+        "--count",
+        type=int,
+        default=1000,
+        help="Base event count before repeat/late-arrival examples (1–1,000,000).",
+    )
     parser.add_argument("--seed", type=int, default=42, help="Seed for reproducible amounts.")
     parser.add_argument("--output", type=Path, default=Path("data/generated/events.jsonl"))
     args = parser.parse_args()
