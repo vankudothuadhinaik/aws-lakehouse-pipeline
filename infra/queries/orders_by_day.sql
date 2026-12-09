@@ -1,8 +1,9 @@
 SELECT
     event_date,
-    COUNT(*) AS current_order_count,
-    SUM(amount) AS current_order_value
+    COUNT(*) AS active_orders_last_changed,
+    SUM(amount) AS active_order_value
 FROM adhi_lakehouse_lake.current_orders
+WHERE event_type <> 'cancelled'
 GROUP BY event_date
 ORDER BY event_date;
 
