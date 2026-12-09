@@ -49,6 +49,14 @@ Validated 1003 records: 1003 valid, 0 invalid.
 
 This confirms deterministic event generation and local shape validation. It does not run Spark, create Iceberg tables, or validate an AWS deployment.
 
+The checked-in fixture intentionally includes two invalid rows. Running the same validator against it reports them and exits with status 1, which is expected for this quarantine demonstration:
+
+```text
+line 7: amount must fit DECIMAL(18,2) and be non-negative
+line 8: event_ts must be an ISO-8601 timestamp
+Validated 8 records: 6 valid, 2 invalid.
+```
+
 ## Deploy the AWS demo
 
 **Requirements:** AWS CLI v2, Terraform 1.6+, and credentials for an AWS account allowed to create S3, IAM, Glue, Iceberg Catalog tables, and Athena resources. Choose an AWS account and region you control. The job uses Glue 6.0 (Spark 4.1 / Python 3.13) and Iceberg format v2.
@@ -71,10 +79,17 @@ $jobName = terraform -chdir=infra output -raw glue_job_name
 $env:AWS_DEFAULT_REGION = terraform -chdir=infra output -raw aws_region
 aws s3 cp data/events.jsonl "s3://$rawBucket/raw/events/events.jsonl"
 $runId = aws glue start-job-run --job-name $jobName --query JobRunId --output text
-aws glue get-job-run --job-name $jobName --run-id $runId
+do {
+    Start-Sleep -Seconds 10
+    $state = aws glue get-job-run --job-name $jobName --run-id $runId --query JobRun.JobRunState --output text
+    Write-Host "Glue job state: $state"
+} while ($state -in @("STARTING", "WAITING", "RUNNING", "STOPPING"))
+if ($state -ne "SUCCEEDED") {
+    throw "Glue job ended in state $state. Check the AWS Glue run details and CloudWatch logs."
+}
 ```
 
-Wait for the job state to become `SUCCEEDED`. To register the quarantine JSON for querying, run the optional crawler:
+After the polling loop confirms `SUCCEEDED`, register the quarantine JSON for querying with the optional crawler:
 
 ```powershell
 $quarantineCrawler = terraform -chdir=infra output -raw quarantine_crawler_name
