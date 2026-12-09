@@ -20,10 +20,10 @@ The job performs a **full rebuild** from the raw prefix and atomically overwrite
 
 ## Data contract and failure handling
 
-- Required fields: `event_id`, `order_id`, `event_version`, `event_type`, `event_ts`, `customer_id`, `amount`, and `schema_version`.
+- Required fields: `event_id`, `order_id`, `event_version`, `event_type`, `event_ts`, `customer_id`, `amount`, and `schema_version`. Versions must be JSON integers; amounts must be non-negative and fit `DECIMAL(18,2)` without rounding.
 - Supported event types: `created`, `updated`, and `cancelled`.
 - Schema versions 1 and 2 are accepted; version 2 adds optional `region`.
-- Invalid JSON, missing identifiers, invalid timestamps or versions, unsupported schema versions, unknown event types, and negative or invalid amounts are quarantined with a reason.
+- Invalid JSON, missing identifiers, invalid timestamps or non-integer versions, unsupported schema versions, unknown event types, and amounts outside `DECIMAL(18,2)` are quarantined with a reason. The Glue job checks the original amount text before writing the decimal value, so excess precision is not silently rounded.
 - Repeated `event_id` values with identical payloads are deduplicated. Reusing an ID with different payloads quarantines all conflicting rows.
 - All sample input is synthetic. Do not upload customer or payment data to this demo.
 

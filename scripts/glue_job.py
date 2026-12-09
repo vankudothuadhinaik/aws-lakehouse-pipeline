@@ -38,7 +38,7 @@ def main() -> None:
             StructField("event_type", StringType(), True),
             StructField("event_ts", StringType(), True),
             StructField("customer_id", StringType(), True),
-            StructField("amount", DecimalType(18, 2), True),
+            StructField("amount", StringType(), True),
             StructField("schema_version", IntegerType(), True),
             StructField("region", StringType(), True),
             StructField("_corrupt_record", StringType(), True),
@@ -51,7 +51,7 @@ def main() -> None:
     )
     parsed = (
         raw.withColumn("_event_timestamp", F.try_to_timestamp("event_ts"))
-        .withColumn("_amount", F.col("amount").cast(DecimalType(18, 2)))
+        .withColumn("_amount", F.expr("try_cast(amount AS DECIMAL(18, 2))"))
         .withColumn(
             "_event_hash",
             F.sha2(F.to_json(F.struct(*[F.col(name) for name in schema.fieldNames()])), 256),
@@ -87,7 +87,9 @@ def main() -> None:
             F.lit("unsupported_schema_version"),
         )
         .when(
-            F.col("_amount").isNull() | (F.col("_amount") < 0),
+            F.col("_amount").isNull()
+            | (F.col("_amount") < 0)
+            | ~F.col("amount").rlike(r"^\d{1,16}(\.\d{1,2}0*)?$"),
             F.lit("invalid_amount"),
         )
     )
