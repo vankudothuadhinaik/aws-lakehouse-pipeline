@@ -11,7 +11,6 @@ from pyspark import SparkContext
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
-    DecimalType,
     IntegerType,
     StringType,
     StructField,
@@ -38,7 +37,7 @@ def main() -> None:
             StructField("event_type", StringType(), True),
             StructField("event_ts", StringType(), True),
             StructField("customer_id", StringType(), True),
-            StructField("amount", DecimalType(18, 2), True),
+            StructField("amount", StringType(), True),
             StructField("schema_version", IntegerType(), True),
             StructField("region", StringType(), True),
             StructField("_corrupt_record", StringType(), True),
@@ -51,7 +50,7 @@ def main() -> None:
     )
     parsed = (
         raw.withColumn("_event_timestamp", F.try_to_timestamp("event_ts"))
-        .withColumn("_amount", F.col("amount").cast(DecimalType(18, 2)))
+        .withColumn("_amount", F.expr("try_cast(amount AS DECIMAL(18, 2))"))
         .withColumn(
             "_event_hash",
             F.sha2(F.to_json(F.struct(*[F.col(name) for name in schema.fieldNames()])), 256),
@@ -72,7 +71,11 @@ def main() -> None:
             F.col("customer_id").isNull() | (F.length(F.trim("customer_id")) == 0),
             F.lit("missing_customer_id"),
         )
-        .when(F.col("_event_timestamp").isNull(), F.lit("invalid_event_timestamp"))
+        .when(
+            F.col("_event_timestamp").isNull()
+            | ~F.col("event_ts").rlike(r".*(Z|[+-]\d{2}:\d{2})$"),
+            F.lit("invalid_event_timestamp"),
+        )
         .when(
             F.col("event_version").isNull() | (F.col("event_version") < 1),
             F.lit("invalid_event_version"),
@@ -87,14 +90,18 @@ def main() -> None:
             F.lit("unsupported_schema_version"),
         )
         .when(
-            F.col("_amount").isNull() | (F.col("_amount") < 0),
+            F.col("_amount").isNull()
+            | (F.col("_amount") < 0)
+            | ~F.col("amount").rlike(r"^\d{1,16}(\.\d{1,2}0*)?$"),
             F.lit("invalid_amount"),
         )
     )
     classified = parsed.withColumn("quarantine_reason", reason)
 
     event_id_hashes = (
-        classified.where(F.col("quarantine_reason").isNull())
+        classified.where(
+            F.col("event_id").isNotNull() & (F.length(F.trim("event_id")) > 0)
+        )
         .groupBy("event_id")
         .agg(F.countDistinct("_event_hash").alias("payload_variants"))
     )
@@ -102,7 +109,10 @@ def main() -> None:
         classified.join(event_id_hashes, "event_id", "left")
         .withColumn(
             "quarantine_reason",
-            F.when(F.col("payload_variants") > 1, F.lit("conflicting_event_id"))
+            F.when(
+                F.col("payload_variants") > 1,
+                F.coalesce(F.col("quarantine_reason"), F.lit("conflicting_event_id")),
+            )
             .otherwise(F.col("quarantine_reason")),
         )
     )

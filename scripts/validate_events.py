@@ -20,6 +20,7 @@ REQUIRED = {
     "schema_version",
 }
 EVENT_TYPES = {"created", "updated", "cancelled"}
+MAX_AMOUNT = Decimal("9999999999999999.99")
 
 
 def validate_record(value: Any) -> str | None:
@@ -33,10 +34,9 @@ def validate_record(value: Any) -> str | None:
             return f"{field} must be a non-empty string"
     if not isinstance(value["event_type"], str) or value["event_type"] not in EVENT_TYPES:
         return "event_type must be created, updated, or cancelled"
-    try:
-        version = int(value["event_version"])
-        schema_version = int(value.get("schema_version", 1))
-    except (TypeError, ValueError):
+    version = value["event_version"]
+    schema_version = value["schema_version"]
+    if type(version) is not int or type(schema_version) is not int:
         return "event_version and schema_version must be integers"
     if version < 1 or schema_version not in (1, 2):
         return "event_version must be positive and schema_version must be 1 or 2"
@@ -52,8 +52,10 @@ def validate_record(value: Any) -> str | None:
         amount = Decimal(str(value["amount"]))
     except (InvalidOperation, ValueError):
         return "amount must be numeric"
-    if not amount.is_finite() or amount < 0:
-        return "amount must be finite and non-negative"
+    if not amount.is_finite() or amount < 0 or amount > MAX_AMOUNT:
+        return "amount must fit DECIMAL(18,2) and be non-negative"
+    if amount != amount.quantize(Decimal("0.01")):
+        return "amount must have at most two decimal places"
     return None
 
 
@@ -67,7 +69,7 @@ def main() -> int:
             if not line.strip():
                 continue
             try:
-                record = json.loads(line)
+                record = json.loads(line, parse_float=Decimal)
                 reason = validate_record(record)
             except json.JSONDecodeError:
                 reason = "invalid JSON"
