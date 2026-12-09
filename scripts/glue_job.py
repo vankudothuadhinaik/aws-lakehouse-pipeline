@@ -78,7 +78,8 @@ def main() -> None:
             F.lit("invalid_event_version"),
         )
         .when(
-            F.col("event_type").isNull() | ~F.col("event_type").isin("created", "updated", "cancelled"),
+            F.col("event_type").isNull()
+            | ~F.col("event_type").isin("created", "updated", "cancelled"),
             F.lit("invalid_event_type"),
         )
         .when(
