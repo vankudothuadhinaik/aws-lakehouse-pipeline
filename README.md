@@ -49,6 +49,14 @@ Validated 1003 records: 1003 valid, 0 invalid.
 
 This confirms deterministic event generation and local shape validation. The CI workflow also runs the actual Glue Spark transformation locally against the fixture, with AWS catalog writes stubbed; that validates Spark transformations and quarantine output, but it does not create Iceberg tables or validate an AWS deployment.
 
+The local Spark runtime check runs the Glue transformation against the 8-row fixture and verifies the resulting event, current-order, quality-report, and quarantine results:
+
+```text
+Lakehouse rebuild complete: input=8, valid_unique=5, quarantined=2, duplicates=1
+Local Spark validation passed: 5 unique valid events, 3 current orders, 1 duplicate, and 2 quarantined records.
+Iceberg catalog/table writes were stubbed; AWS behavior is not validated.
+```
+
 The checked-in fixture intentionally includes two invalid rows. Running the same validator against it reports them and exits with status 1, which is expected for this quarantine demonstration:
 
 ```text
@@ -125,6 +133,7 @@ infra/                S3, IAM, Glue, Catalog, crawler, and Athena resources
 scripts/generate_events.py
 scripts/validate_events.py
 scripts/glue_job.py   AWS Glue Spark transformation
+scripts/validate_spark_job.py  Local PySpark runtime harness for the Glue transformation
 ```
 
 ## Limitations
