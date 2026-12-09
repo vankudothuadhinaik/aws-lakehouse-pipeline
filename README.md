@@ -47,7 +47,7 @@ Wrote 1003 events to data/generated/events.jsonl (seed=42).
 Validated 1003 records: 1003 valid, 0 invalid.
 ```
 
-This confirms deterministic event generation and local shape validation. It does not run Spark, create Iceberg tables, or validate an AWS deployment.
+This confirms deterministic event generation and local shape validation. The CI workflow also runs the actual Glue Spark transformation locally against the fixture, with AWS catalog writes stubbed; that validates Spark transformations and quarantine output, but it does not create Iceberg tables or validate an AWS deployment.
 
 The checked-in fixture intentionally includes two invalid rows. Running the same validator against it reports them and exits with status 1, which is expected for this quarantine demonstration:
 
