@@ -134,7 +134,13 @@ def main() -> int:
         quarantined = []
         for output_file in quarantine_path.rglob("part-*.json"):
             with output_file.open(encoding="utf-8") as stream:
-                quarantined.extend(json.loads(line) for line in stream if line.strip())
+                for line in stream:
+                    if line.strip():
+                        row = json.loads(line)
+                        row["quarantine_reason"] = output_file.parent.name.removeprefix(
+                            "quarantine_reason="
+                        )
+                        quarantined.append(row)
         reasons = {row["quarantine_reason"] for row in quarantined}
         assert len(quarantined) == 2, quarantined
         assert reasons == {"invalid_amount", "invalid_event_timestamp"}, reasons
