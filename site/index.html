@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lakehouse rules playground · aws-lakehouse-pipeline</title>
+<meta name="description" content="Try the data-quality rules of an AWS Glue and Iceberg lakehouse pipeline in your browser: quarantine, deduplication and latest-order logic.">
+<style>
+  :root { --bg:#0f1419; --panel:#171d25; --line:#2a323d; --text:#e6e9ee; --mute:#8b95a3; --ok:#2ea66b; --warn:#d9a441; --bad:#e05a5a; --accent:#5aa0ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 10px; }
+  p.lead { color:var(--mute); margin:0 0 12px; max-width:76ch; } a { color:var(--accent); }
+  .note { background:#1c2430; border:1px solid var(--line); border-left:3px solid var(--warn); border-radius:6px; padding:8px 12px; color:var(--mute); margin:0 0 18px; max-width:90ch; font-size:13px; }
+  .grid { display:grid; grid-template-columns:1fr 1.2fr; gap:16px; } @media (max-width:860px){ .grid{grid-template-columns:1fr;} }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:16px; overflow:auto; }
+  textarea { width:100%; height:300px; background:#0f1419; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px; font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; resize:vertical; white-space:pre; }
+  button { background:var(--accent); color:#06121f; border:0; border-radius:6px; padding:8px 14px; font:inherit; font-weight:600; cursor:pointer; margin:8px 6px 0 0; } button:disabled { opacity:.5; cursor:wait; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:12.5px; }
+  th { text-align:left; font-weight:500; color:var(--mute); font-size:12px; padding:3px 6px; white-space:nowrap; } td { padding:3px 6px; border-top:1px solid #1d242d; vertical-align:top; word-break:break-word; }
+  .tag { display:inline-block; padding:0 7px; border-radius:10px; font-size:12px; border:1px solid var(--bad); color:var(--bad); white-space:nowrap; }
+  .stats { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px; } .stat { background:#0f1419; border:1px solid var(--line); border-radius:6px; padding:6px 10px; } .stat b { display:block; font-size:18px; }
+  .msg { color:var(--mute); font-size:13px; margin-top:8px; min-height:1.4em; } .err { color:var(--bad); }
+  code { background:#0f1419; padding:0 4px; border-radius:3px; } footer { color:var(--mute); font-size:13px; }
+  .raw { color:var(--mute); font-family:ui-monospace,Menlo,monospace; font-size:11.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lakehouse rules playground</h1>
+  <p class="lead">Paste order events and see what the pipeline in
+  <a href="https://github.com/vankudothuadhinaik/aws-lakehouse-pipeline">aws-lakehouse-pipeline</a> would do with them: which rows are quarantined and why, which duplicates are dropped, and which event is the current state of each order.</p>
+  <p class="note"><b>This is a simulation, not AWS.</b> It runs a Python model of the Glue job's rules in your browser (WebAssembly, nothing uploaded). The real job runs on Spark and writes Iceberg tables; CI replays seeded, mutated inputs through both the real Spark transformation and this model and requires identical results. No AWS deployment has been made.</p>
+
+  <div class="grid">
+    <div>
+      <section class="panel">
+        <h2>Raw events (JSON Lines)</h2>
+        <textarea id="input" spellcheck="false"></textarea>
+        <button id="run" disabled>Loading…</button>
+        <button class="ghost" id="fixture">Load repo fixture</button>
+        <button class="ghost" id="generate">Generate 40 events</button>
+        <button class="ghost" id="break">Break a few rows</button>
+        <div class="msg" id="msg">Downloading the Python runtime (about 10 MB, first visit only)…</div>
+      </section>
+      <section class="panel">
+        <h2>Quality report</h2>
+        <div class="stats" id="stats"></div>
+      </section>
+      <section class="panel">
+        <h2>Orders by day <span style="text-transform:none;letter-spacing:0">(the sample Athena query: active orders by date of latest event)</span></h2>
+        <table><thead><tr><th>event_date</th><th>active orders</th><th>value</th></tr></thead><tbody id="byday"></tbody></table>
+      </section>
+    </div>
+    <div>
+      <section class="panel">
+        <h2>Quarantine</h2>
+        <table><thead><tr><th>Line</th><th>Reason</th><th>Row</th></tr></thead><tbody id="quarantine"></tbody></table>
+      </section>
+      <section class="panel">
+        <h2>Current orders (highest version wins)</h2>
+        <table><thead><tr><th>order</th><th>version</th><th>type</th><th>amount</th><th>event time (UTC)</th></tr></thead><tbody id="orders"></tbody></table>
+      </section>
+    </div>
+  </div>
+  <footer>Rules: required fields, ISO timestamps with a timezone, event types created/updated/cancelled, schema versions 1 and 2, amounts that fit <code>DECIMAL(18,2)</code>, identical repeated IDs dropped, conflicting IDs quarantined. Source: <a href="https://github.com/vankudothuadhinaik/aws-lakehouse-pipeline/tree/main/site">site/</a>.</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.8/full/pyodide.js" crossorigin="anonymous"></script>
+<script src="app.js"></script>
+</body>
+</html>
