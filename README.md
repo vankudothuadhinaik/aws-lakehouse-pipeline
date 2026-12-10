@@ -4,6 +4,10 @@ A reproducible cloud data engineering project: validate versioned order events, 
 
 ![Raw events flow through AWS Glue into curated Iceberg tables, quarantine, the Glue Catalog, and Athena](docs/architecture.svg)
 
+## Try it in your browser
+
+**[Open the rules playground](https://vankudothuadhinaik.github.io/aws-lakehouse-pipeline/)**: paste order events and see which rows are quarantined and why, which duplicates are dropped, and which event is each order's current state. It is a **simulation** of the Glue job's rules running in the browser, not AWS; `scripts/check_sim_parity.py` (run in CI) replays the fixture and seeded, mutated inputs through the real Spark transformation and the simulation and requires identical results. Source: [`site/`](site/).
+
 ## Why this project
 
 The portfolio already demonstrates APIs, PostgreSQL services, queue workers, and batch ETL. This project adds an AWS-native data path: S3 storage zones, a Spark-based Glue job, a Glue Data Catalog, Athena, and Terraform-managed infrastructure.
@@ -134,6 +138,9 @@ scripts/generate_events.py
 scripts/validate_events.py
 scripts/glue_job.py   AWS Glue Spark transformation
 scripts/validate_spark_job.py  Local PySpark runtime harness for the Glue transformation
+scripts/lakehouse_sim.py       Pure-Python model of the Glue rules (browser playground)
+scripts/check_sim_parity.py    Checks the model against the real Spark transformation
+site/                 Browser playground, deployed with GitHub Pages
 ```
 
 ## Limitations
